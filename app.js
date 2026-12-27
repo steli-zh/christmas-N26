@@ -9,12 +9,13 @@ let state = load();
 
 // ---------- Saved progress ----------
 function load() {
-  const fresh = { step: "coin", name: "", quizIndex: 0, losses: 0, misses: 0, code: "" };
+  const fresh = { step: "coin", name: "", quizIndex: 0, losses: 0, misses: 0, code: "", done: 0 };
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (saved && STEPS.includes(saved.step)) {
       const merged = { ...fresh, ...saved };
       if (!CONFIG.quiz[merged.quizIndex]) merged.quizIndex = 0;
+      merged.done = Math.max(merged.done, STEPS.indexOf(merged.step));
       return merged;
     }
   } catch { /* storage unavailable: play without saving */ }
@@ -24,9 +25,24 @@ function save() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
 }
 function go(step, changes = {}) {
-  state = { ...state, ...changes, step };
+  // "done" is the furthest step reached, so going back never loses progress.
+  state = { ...state, done: Math.max(state.done, STEPS.indexOf(step)), ...changes, step };
   save();
   render();
+}
+
+// ---------- Back and next ----------
+function goBack() {
+  if (state.step === "quiz" && state.quizIndex > 0) return go("quiz", { quizIndex: state.quizIndex - 1 });
+  if (state.step === "budgies") return go("quiz", { quizIndex: CONFIG.quiz.length - 1 });
+  if (state.step === "code") return go("liked"); // feedback is only for a "no"
+  go(STEPS[STEPS.indexOf(state.step) - 1]);
+}
+function goNext() {
+  if (state.step === "quiz" && state.quizIndex < CONFIG.quiz.length - 1) return go("quiz", { quizIndex: state.quizIndex + 1 });
+  if (state.step === "song2") return go("quiz", { quizIndex: 0 });
+  if (state.step === "liked") return go("code");
+  go(STEPS[STEPS.indexOf(state.step) + 1]);
 }
 
 // ---------- Small helpers ----------
@@ -233,6 +249,7 @@ const screens = {
     const box = el("div", "Opening...", { className: "gift" });
     // The code is kept, not the gift, so a ticket link added later still shows up.
     afterRender = () => {
+      if (!CONFIG.lockedGift && !testMode) { go("code"); return null; }
       const opened = CONFIG.lockedGift
         ? Lock.unlock(CONFIG.lockedGift, state.code)
         : Promise.resolve({ message: "TEST: your personal message", event: "TEST: event and date", link: "" });
@@ -246,10 +263,10 @@ const screens = {
         box.replaceChildren(...parts);
         Sound.win();
         stop = confetti();
-      }).catch(() => { if (!gone) go("code", { code: "" }); });
+      }).catch(() => { if (!gone) go("code", { code: "", done: STEPS.indexOf("code") }); });
       return () => { gone = true; stop?.(); };
     };
-    return [el("h1", "GIFT UNLOCKED!"), box];
+    return [el("h1", "GIFT UNLOCKED!"), box, button("PLAY AGAIN", () => { Sound.coin(); go("coin", { quizIndex: 0, losses: 0, misses: 0 }); })];
   }
 };
 
@@ -258,7 +275,14 @@ function render() {
   cleanup = afterRender = null;
   screen.className = `screen-${state.step}`;
   screen.replaceChildren(...screens[state.step]());
-  cleanup = afterRender?.() || null;
+  const index = STEPS.indexOf(state.step);
+  document.getElementById("back").hidden = index === 0;
+  document.getElementById("next").hidden = index >= state.done;
+  const setup = afterRender;
+  const shown = state;
+  const stop = setup?.() || null;
+  if (state !== shown) return; // the screen moved on by itself
+  cleanup = stop;
   document.getElementById("test-label").textContent = `${STEPS.indexOf(state.step) + 1}/${STEPS.length} ${state.step}`;
   window.scrollTo(0, 0);
 }
@@ -302,6 +326,9 @@ function confetti() {
     (p, dt, now) => { p.y += p.speed * dt; p.x += Math.sin(now / 300 + p.speed * 90) * 0.0015; });
 }
 
+document.getElementById("back").onclick = () => { Sound.tap(); goBack(); };
+document.getElementById("next").onclick = () => { Sound.tap(); goNext(); };
+
 // ---------- Sound button ----------
 const mute = document.getElementById("mute");
 const showMute = () => { mute.textContent = Sound.muted ? "SOUND OFF" : "SOUND ON"; };
@@ -313,7 +340,7 @@ if (testMode) {
   document.getElementById("test-bar").hidden = false;
   document.getElementById("test-back").onclick = () => go(STEPS[Math.max(0, STEPS.indexOf(state.step) - 1)], { quizIndex: 0 });
   document.getElementById("test-next").onclick = () => go(STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(state.step) + 1)], { quizIndex: 0 });
-  document.getElementById("test-reset").onclick = () => go("coin", { name: "", quizIndex: 0, losses: 0, misses: 0, code: "" });
+  document.getElementById("test-reset").onclick = () => go("coin", { name: "", quizIndex: 0, losses: 0, misses: 0, code: "", done: 0 });
 }
 
 render();

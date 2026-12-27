@@ -16,8 +16,10 @@ body {
 #snow { z-index: -1; }
 #confetti { z-index: 5; }
 #scanlines { z-index: 6; background: repeating-linear-gradient(transparent 0 2px, rgba(0, 0, 0, .28) 2px 4px); }
-header { display: flex; justify-content: flex-end; padding: 4px 16px 0; }
-#mute { width: auto; min-height: 44px; padding: 8px; border: 0; background: none; box-shadow: none; color: #b8c4dd; font-size: 10px; }
+header { display: flex; gap: 4px; padding: 4px 12px 0; }
+#mute { margin-left: auto; }
+#back, #next { color: var(--cyan); }
+header button { width: auto; min-height: 44px; padding: 8px; border: 0; background: none; box-shadow: none; color: #b8c4dd; font-size: 10px; }
 main {
   flex: 1; padding: 8px 24px 24px;
   display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 20px;
