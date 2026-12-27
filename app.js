@@ -1,0 +1,319 @@
+"use strict";
+
+const SAVE_KEY = "christmas-arcade-2026";
+const STEPS = ["coin", "name", "start", "maze", "song1", "chess", "song2", "quiz", "budgies", "liked", "feedback", "code", "tickets"];
+const screen = document.getElementById("screen");
+const testMode = new URLSearchParams(location.search).has("test"); // open the site with ?test at the end
+let cleanup = null;
+let state = load();
+
+// ---------- Saved progress ----------
+function load() {
+  const fresh = { step: "coin", name: "", quizIndex: 0, losses: 0, misses: 0, code: "" };
+  try {
+    const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (saved && STEPS.includes(saved.step)) {
+      const merged = { ...fresh, ...saved };
+      if (!CONFIG.quiz[merged.quizIndex]) merged.quizIndex = 0;
+      return merged;
+    }
+  } catch { /* storage unavailable: play without saving */ }
+  return fresh;
+}
+function save() {
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
+}
+function go(step, changes = {}) {
+  state = { ...state, ...changes, step };
+  save();
+  render();
+}
+
+// ---------- Small helpers ----------
+function el(tag, text = "", props = {}) {
+  const node = document.createElement(tag);
+  node.textContent = text;
+  return Object.assign(node, props);
+}
+function button(text, onclick, className = "") {
+  return el("button", text, { type: "button", onclick, className });
+}
+function shuffle(list) {
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function reward(number, next) {
+  return [
+    el("h1", "YOU WIN!"),
+    el("p", `You unlocked song ${number}`),
+    el("a", "PLAY SONG", { className: "button", href: CONFIG.songs[number - 1], target: "_blank", rel: "noopener" }),
+    button("NEXT LEVEL", () => { Sound.coin(); go(next); }, "primary")
+  ];
+}
+
+// ---------- Screens ----------
+// Each returns its elements. Anything that needs the page to exist first goes in afterRender.
+let afterRender = null;
+
+const screens = {
+  coin: () => [
+    el("p", "CHRISTMAS ARCADE", { className: "cyan" }),
+    el("div", "", { className: "coin" }),
+    button("INSERT COIN", () => { Sound.coin(); go("name"); }, "primary blink"),
+    el("p", "1 PLAYER   1 GIFT", { className: "small" })
+  ],
+  name() {
+    const form = el("form");
+    const input = el("input", "", { value: state.name, maxLength: 14, required: true, autocomplete: "given-name", placeholder: "YOUR NAME" });
+    input.setAttribute("aria-label", "Your name");
+    form.append(input, el("button", "OK", { className: "primary" }));
+    form.onsubmit = (e) => {
+      e.preventDefault();
+      const name = input.value.trim();
+      if (name) { Sound.coin(); go("start", { name }); }
+    };
+    return [el("h1", "ENTER PLAYER NAME"), form];
+  },
+  start: () => [
+    el("h1", `${CONFIG.welcomeTitle}, ${state.name.toUpperCase()}`),
+    button("TAP TO START", () => { Sound.win(); go("maze"); }, "primary blink")
+  ],
+  maze() {
+    const hud = el("p", "", { className: "hud" });
+    const canvas = el("canvas", "", { className: "maze" });
+    canvas.setAttribute("aria-label", "Maze game");
+    const controls = el("div", "", { className: "controls" });
+    controls.append(el("p", "Collect every light. Dodge the coal!", { className: "small" }));
+    afterRender = () => mountMaze({
+      canvas, hud,
+      onEnd(won) {
+        if (won) {
+          Sound.win();
+          controls.replaceChildren(el("p", "LEVEL CLEAR!", { className: "message" }), button("GET YOUR PRIZE", () => go("song1"), "primary"));
+          return;
+        }
+        state.losses++;
+        save();
+        controls.replaceChildren(el("p", "GAME OVER", { className: "message" }), button("TRY AGAIN", render, "primary"));
+        if (state.losses >= 3) controls.append(button("SKIP LEVEL", () => go("song1")));
+      }
+    });
+    return [el("h1", "LEVEL 1"), hud, canvas, controls];
+  },
+  song1: () => reward(1, "chess"),
+  chess() {
+    const board = el("div", "", { className: "board" });
+    const message = el("p", "Tap a piece, then a square", { className: "message tall" });
+    const controls = el("div", "", { className: "controls" });
+    mountChess({
+      board, message, misses: state.misses,
+      onMiss() { state.misses++; save(); },
+      onWin() { Sound.win(); controls.append(button("GET YOUR PRIZE", () => go("song2"), "primary")); }
+    });
+    return [el("h1", "LEVEL 2"), el("p", "You are white. Checkmate in ONE move.", { className: "small" }), board, message, controls];
+  },
+  song2: () => reward(2, "quiz"),
+  quiz() {
+    const q = CONFIG.quiz[state.quizIndex];
+    const message = el("p", "", { className: "message" });
+    const options = shuffle(q.options).map((option) => button(option, (e) => {
+      if (option !== q.correct) {
+        Sound.wrong();
+        e.currentTarget.disabled = true;
+        message.textContent = "Not quite. Try again!";
+        return;
+      }
+      Sound.win();
+      const next = state.quizIndex + 1;
+      if (next < CONFIG.quiz.length) go("quiz", { quizIndex: next });
+      else go("budgies");
+    }, "option"));
+    return [el("p", `QUESTION ${state.quizIndex + 1} / ${CONFIG.quiz.length}`, { className: "cyan" }), el("h1", q.question), ...options, message];
+  },
+  budgies() {
+    const canvas = el("canvas", "", { className: "budgies" });
+    canvas.setAttribute("aria-label", "Budgies flying around. Tap to drop seeds.");
+    const count = el("p", "Loading budgies...", { className: "message" });
+    const controls = el("div", "", { className: "controls" });
+    const next = () => controls.replaceChildren(button("CONTINUE", () => go("liked"), "primary"));
+    let eaten = 0, gone = false;
+    afterRender = () => {
+      let stop = null;
+      import("./budgies.js").then(({ mountBudgies }) => {
+        if (gone) return;
+        stop = mountBudgies({
+          canvas,
+          onEat() {
+            eaten++;
+            Sound.chirp();
+            count.textContent = eaten < 5 ? `SEEDS EATEN ${eaten} / 5` : "HAPPY BUDGIES!";
+            if (eaten === 5) { Sound.win(); next(); }
+          }
+        });
+        count.textContent = "SEEDS EATEN 0 / 5";
+      }).catch((error) => {
+        console.error(error);
+        count.textContent = "The budgies flew off to celebrate!";
+        next();
+      });
+      return () => { gone = true; stop?.(); };
+    };
+    return [el("h1", "FEED THE BUDGIES"), el("p", "Tap the sky to drop seeds", { className: "small" }), canvas, count, controls];
+  },
+  liked: () => [
+    el("h1", CONFIG.likedQuestion),
+    button("YES", () => { Sound.win(); go("code"); }, "primary"),
+    button("NO", () => { Sound.wrong(); go("feedback"); })
+  ],
+  feedback() {
+    const box = el("textarea", "", { maxLength: 1000 });
+    box.setAttribute("aria-label", CONFIG.feedbackPrompt);
+    const message = el("p", "", { className: "message" });
+    const share = async (text) => {
+      if (!navigator.share) throw new Error("No share menu");
+      await navigator.share({ text: `Feedback for next Christmas: ${text}` });
+    };
+    const send = button("SEND", async () => {
+      const text = box.value.trim();
+      if (!text) { message.textContent = "Write something first, or skip"; return; }
+      send.disabled = true;
+      message.textContent = "Sending...";
+      try {
+        if (CONFIG.feedbackUrl) {
+          const reply = await fetch(CONFIG.feedbackUrl, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Accept: "application/json" },
+            body: JSON.stringify({ name: state.name, feedback: text })
+          });
+          if (!reply.ok) throw new Error(`Feedback failed: ${reply.status}`);
+        } else await share(text);
+        if (state.step === "feedback") go("code");
+      } catch (error) {
+        console.error(error);
+        send.disabled = false;
+        message.textContent = "Not sent. Try again, or skip.";
+      }
+    }, "primary");
+    return [el("h1", CONFIG.feedbackPrompt), box, send, button("SKIP", () => go("code")), message];
+  },
+  code() {
+    const form = el("form");
+    const input = el("input", "", { inputMode: "numeric", maxLength: 8, autocomplete: "off", placeholder: "--------", className: "code" });
+    input.setAttribute("aria-label", "Secret code");
+    const submit = el("button", "UNLOCK", { className: "primary" });
+    const message = el("p", "", { className: "message" });
+    form.append(input, submit, message);
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const code = input.value.trim();
+      if (!/^\d{8}$/.test(code)) { message.textContent = "The code has 8 digits"; return; }
+      if (!CONFIG.lockedGift) {
+        if (testMode) go("tickets");
+        else message.textContent = "The gift is not loaded yet. Come back soon!";
+        return;
+      }
+      submit.disabled = true;
+      message.textContent = "Checking...";
+      try {
+        await Lock.unlock(CONFIG.lockedGift, code);
+        if (state.step === "code") go("tickets", { code });
+      } catch {
+        Sound.wrong();
+        submit.disabled = false;
+        message.textContent = "Wrong code. Try again!";
+      }
+    };
+    return [el("h1", "ENTER SECRET CODE"), el("p", `Clue: ${CONFIG.codeClue}`, { className: "small" }), form];
+  },
+  tickets() {
+    const box = el("div", "Opening...", { className: "gift" });
+    // The code is kept, not the gift, so a ticket link added later still shows up.
+    afterRender = () => {
+      const opened = CONFIG.lockedGift
+        ? Lock.unlock(CONFIG.lockedGift, state.code)
+        : Promise.resolve({ message: "TEST: your personal message", event: "TEST: event and date", link: "" });
+      let stop = null, gone = false;
+      opened.then((gift) => {
+        if (gone) return;
+        const parts = [el("p", gift.message, { className: "gift-text" })];
+        if (gift.event) parts.push(el("p", gift.event, { className: "message" }));
+        if (/^https:\/\//.test(gift.link)) parts.push(el("a", "OPEN TICKETS", { className: "button primary", href: gift.link, target: "_blank", rel: "noopener" }));
+        else parts.push(el("p", "Your tickets will appear here soon", { className: "small" }));
+        box.replaceChildren(...parts);
+        Sound.win();
+        stop = confetti();
+      }).catch(() => { if (!gone) go("code", { code: "" }); });
+      return () => { gone = true; stop?.(); };
+    };
+    return [el("h1", "GIFT UNLOCKED!"), box];
+  }
+};
+
+function render() {
+  cleanup?.();
+  cleanup = afterRender = null;
+  screen.className = `screen-${state.step}`;
+  screen.replaceChildren(...screens[state.step]());
+  cleanup = afterRender?.() || null;
+  document.getElementById("test-label").textContent = `${STEPS.indexOf(state.step) + 1}/${STEPS.length} ${state.step}`;
+  window.scrollTo(0, 0);
+}
+
+// ---------- Snow and confetti ----------
+const calm = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+function particles(canvas, count, make, fall) {
+  const g = canvas.getContext("2d");
+  let frame, last = 0;
+  const resize = () => { canvas.width = innerWidth; canvas.height = innerHeight; };
+  addEventListener("resize", resize);
+  resize();
+  const items = Array.from({ length: count }, make);
+  const loop = (now) => {
+    const dt = Math.min((now - (last || now)) / 1000, 0.05);
+    last = now;
+    g.clearRect(0, 0, canvas.width, canvas.height);
+    for (const p of items) {
+      fall(p, dt, now);
+      g.fillStyle = p.colour;
+      g.fillRect(Math.round(p.x * canvas.width), Math.round(p.y * canvas.height), p.size, p.size);
+    }
+    if (!calm) frame = requestAnimationFrame(loop);
+  };
+  frame = requestAnimationFrame(loop);
+  return () => { cancelAnimationFrame(frame); removeEventListener("resize", resize); g.clearRect(0, 0, canvas.width, canvas.height); };
+}
+particles(document.getElementById("snow"), 45,
+  () => ({ x: Math.random(), y: Math.random(), size: 2 + Math.floor(Math.random() * 3), speed: 0.03 + Math.random() * 0.06, colour: "#8fa3c7" }),
+  (p, dt, now) => {
+    p.y += p.speed * dt;
+    p.x += Math.sin(now / 1500 + p.speed * 200) * 0.0004;
+    if (p.y > 1) { p.y = -0.02; p.x = Math.random(); }
+  });
+function confetti() {
+  if (calm) return null;
+  const colours = ["#ffe600", "#ff2bd6", "#00e5ff", "#39ff14", "#ff2038"];
+  return particles(document.getElementById("confetti"), 110,
+    () => ({ x: Math.random(), y: -Math.random() * 1.2, size: 6 + Math.floor(Math.random() * 5), speed: 0.25 + Math.random() * 0.3, colour: colours[Math.floor(Math.random() * 5)] }),
+    (p, dt, now) => { p.y += p.speed * dt; p.x += Math.sin(now / 300 + p.speed * 90) * 0.0015; });
+}
+
+// ---------- Sound button ----------
+const mute = document.getElementById("mute");
+const showMute = () => { mute.textContent = Sound.muted ? "SOUND OFF" : "SOUND ON"; };
+mute.onclick = () => { Sound.toggle(); showMute(); };
+showMute();
+
+// ---------- Test bar ----------
+if (testMode) {
+  document.getElementById("test-bar").hidden = false;
+  document.getElementById("test-back").onclick = () => go(STEPS[Math.max(0, STEPS.indexOf(state.step) - 1)], { quizIndex: 0 });
+  document.getElementById("test-next").onclick = () => go(STEPS[Math.min(STEPS.length - 1, STEPS.indexOf(state.step) + 1)], { quizIndex: 0 });
+  document.getElementById("test-reset").onclick = () => go("coin", { name: "", quizIndex: 0, losses: 0, misses: 0, code: "" });
+}
+
+render();

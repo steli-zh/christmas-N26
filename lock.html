@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Lock the gift</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="tool">
+<main>
+  <h1>LOCK THE GIFT</h1>
+  <p>Nothing you type here is sent or saved.</p>
+  <form id="form">
+    <label>Secret code (8 digits)<input id="code" inputmode="numeric" pattern="[0-9]{8}" maxlength="8" autocomplete="off" required></label>
+    <label>Personal message<textarea id="message" maxlength="600" required></textarea></label>
+    <label>Event, date and place (optional)<input id="event" maxlength="120" autocomplete="off"></label>
+    <label>Google Drive ticket link (add later if needed)<input id="link" type="url" pattern="https://.*" autocomplete="off" placeholder="https://"></label>
+    <button class="primary">LOCK IT</button>
+  </form>
+  <div id="result" hidden>
+    <p>Copy this and paste it between the quotes after <b>lockedGift</b> in config.js:</p>
+    <textarea id="output" readonly aria-label="Locked gift"></textarea>
+    <button id="copy" type="button">COPY</button>
+  </div>
+</main>
+<script src="lock.js"></script>
+<script>
+  const $ = (id) => document.getElementById(id);
+  $("form").onsubmit = async (e) => {
+    e.preventDefault();
+    const gift = { message: $("message").value.trim(), event: $("event").value.trim(), link: $("link").value.trim() };
+    $("output").value = await Lock.lock(gift, $("code").value);
+    $("result").hidden = false;
+    $("result").scrollIntoView();
+  };
+  $("copy").onclick = async () => {
+    try { await navigator.clipboard.writeText($("output").value); $("copy").textContent = "COPIED"; }
+    catch { $("output").select(); }
+  };
+</script>
+</body>
+</html>
