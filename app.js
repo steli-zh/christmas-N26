@@ -274,6 +274,8 @@ function render() {
   cleanup?.();
   cleanup = afterRender = null;
   screen.className = `screen-${state.step}`;
+  // Quiet on the song screens, so the YouTube songs get their moment.
+  Sound.music(state.step.startsWith("song") ? null : state.step === "maze" ? "fast" : "calm");
   screen.replaceChildren(...screens[state.step]());
   const index = STEPS.indexOf(state.step);
   document.getElementById("back").hidden = index === 0;
