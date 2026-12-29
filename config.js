@@ -27,6 +27,22 @@ const CONFIG = {
     }
   ],
 
+  // The hookah game comes after this many quiz questions.
+  hookahAfterQuestion: 2,
+  hookahOrder: "One hookah, please!",
+  hookahThanks: "Best hookah in town!",
+  // Parts in the right order, from the bottom up, with a clue for each.
+  hookahParts: [
+    { id: "base", clue: "Start with the glass at the bottom" },
+    { id: "water", clue: "Now fill the glass" },
+    { id: "stem", clue: "Next, the tall metal part" },
+    { id: "hose", clue: "Something to puff through" },
+    { id: "bowl", clue: "A clay cup goes on top" },
+    { id: "tobacco", clue: "Fill the cup with flavour" },
+    { id: "foil", clue: "Cover it with something shiny" },
+    { id: "coals", clue: "Bring the heat!" }
+  ],
+
   likedQuestion: "DID YOU LIKE YOUR GIFT SO FAR?",
   feedbackPrompt: "What should be better next Christmas?",
   // Paste your Formspree address here, like "https://formspree.io/f/abcdwxyz".

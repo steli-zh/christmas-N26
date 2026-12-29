@@ -68,6 +68,17 @@ canvas.maze { display: block; }
 .screen-maze .controls { min-height: 60px; }
 canvas.budgies { height: min(58vh, 460px); border: 3px solid var(--cyan); touch-action: none; cursor: pointer; }
 
+.screen-hookah { gap: 10px; }
+.screen-hookah h1 { font-size: 16px; }
+canvas.hookah { height: min(44vh, 400px); border: 3px solid var(--cyan); }
+.clue { min-height: 3.4em; font-size: 12px; }
+.screen-hookah .controls { min-height: 134px; align-content: start; }
+.tray { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+.part { min-height: 64px; padding: 6px 0; gap: 4px; border-width: 2px; font-size: 9px; }
+.part svg { width: 26px; height: 26px; shape-rendering: crispEdges; }
+.part:disabled { opacity: .25; }
+.part.hint { animation: hint 1s steps(1) infinite; }
+
 .board { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, 56vh); border: 3px solid var(--cyan); }
 .square { min-height: 0; aspect-ratio: 1; padding: 0; border: 0; box-shadow: none; background: #2a1a5e; }
 .square.light { background: #7a6bc4; }
@@ -90,7 +101,7 @@ canvas.budgies { height: min(58vh, 460px); border: 3px solid var(--cyan); touch-
 
 #rotate { display: none; position: fixed; inset: 0; z-index: 10; place-items: center; padding: 24px; background: #000; color: var(--yellow); text-align: center; }
 @media (orientation: landscape) and (max-height: 480px) and (pointer: coarse) { #rotate { display: grid; } }
-@media (prefers-reduced-motion: reduce) { .blink, .coin, .square.hint { animation: none; } .square.hint { background: var(--yellow); } }
+@media (prefers-reduced-motion: reduce) { .blink, .coin, .square.hint, .part.hint { animation: none; } .square.hint, .part.hint { background: var(--yellow); } }
 
 #test-bar { position: relative; z-index: 7; display: flex; align-items: center; gap: 6px; padding: 6px; border-top: 1px solid #555; background: #000; font-size: 9px; }
 #test-bar span { flex: 1; text-align: center; color: #bbb; }

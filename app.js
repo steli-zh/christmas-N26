@@ -1,7 +1,8 @@
 "use strict";
 
 const SAVE_KEY = "christmas-arcade-2026";
-const STEPS = ["coin", "name", "start", "maze", "song1", "chess", "song2", "quiz", "budgies", "liked", "feedback", "code", "tickets"];
+const STEPS = ["coin", "name", "start", "maze", "song1", "chess", "song2", "quiz", "hookah", "lastquiz", "budgies", "liked", "feedback", "code", "tickets"];
+const QUIZ_BREAK = CONFIG.hookahAfterQuestion;
 const screen = document.getElementById("screen");
 const testMode = new URLSearchParams(location.search).has("test"); // open the site with ?test at the end
 let cleanup = null;
@@ -14,12 +15,17 @@ function load() {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (saved && STEPS.includes(saved.step)) {
       const merged = { ...fresh, ...saved };
-      if (!CONFIG.quiz[merged.quizIndex]) merged.quizIndex = 0;
+      fixQuizIndex(merged);
       merged.done = Math.max(merged.done, STEPS.indexOf(merged.step));
       return merged;
     }
   } catch { /* storage unavailable: play without saving */ }
   return fresh;
+}
+// "quiz" holds the questions before the hookah game, "lastquiz" the ones after it.
+function fixQuizIndex(s) {
+  if (s.step === "quiz" && !(s.quizIndex < QUIZ_BREAK)) s.quizIndex = 0;
+  if (s.step === "lastquiz" && !(s.quizIndex >= QUIZ_BREAK && s.quizIndex < CONFIG.quiz.length)) s.quizIndex = QUIZ_BREAK;
 }
 function save() {
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
@@ -27,20 +33,26 @@ function save() {
 function go(step, changes = {}) {
   // "done" is the furthest step reached, so going back never loses progress.
   state = { ...state, done: Math.max(state.done, STEPS.indexOf(step)), ...changes, step };
+  fixQuizIndex(state);
   save();
   render();
 }
 
 // ---------- Back and next ----------
+const isQuiz = () => state.step === "quiz" || state.step === "lastquiz";
 function goBack() {
-  if (state.step === "quiz" && state.quizIndex > 0) return go("quiz", { quizIndex: state.quizIndex - 1 });
-  if (state.step === "budgies") return go("quiz", { quizIndex: CONFIG.quiz.length - 1 });
+  const first = state.step === "lastquiz" ? QUIZ_BREAK : 0;
+  if (isQuiz() && state.quizIndex > first) return go(state.step, { quizIndex: state.quizIndex - 1 });
+  if (state.step === "hookah") return go("quiz", { quizIndex: QUIZ_BREAK - 1 });
+  if (state.step === "budgies") return go("lastquiz", { quizIndex: CONFIG.quiz.length - 1 });
   if (state.step === "code") return go("liked"); // feedback is only for a "no"
   go(STEPS[STEPS.indexOf(state.step) - 1]);
 }
 function goNext() {
-  if (state.step === "quiz" && state.quizIndex < CONFIG.quiz.length - 1) return go("quiz", { quizIndex: state.quizIndex + 1 });
+  const end = state.step === "quiz" ? QUIZ_BREAK : CONFIG.quiz.length;
+  if (isQuiz() && state.quizIndex < end - 1) return go(state.step, { quizIndex: state.quizIndex + 1 });
   if (state.step === "song2") return go("quiz", { quizIndex: 0 });
+  if (state.step === "hookah") return go("lastquiz", { quizIndex: QUIZ_BREAK });
   if (state.step === "liked") return go("code");
   go(STEPS[STEPS.indexOf(state.step) + 1]);
 }
@@ -69,6 +81,29 @@ function reward(number, next) {
     el("a", "PLAY SONG", { className: "button", href: CONFIG.songs[number - 1], target: "_blank", rel: "noopener" }),
     button("NEXT LEVEL", () => { Sound.coin(); go(next); }, "primary")
   ];
+}
+
+// Pixel icons for the hookah parts
+const PART_ART = {
+  base: ["#79e4ff", "...##...", "...##...", "..####..", ".##..##.", "##....##", "##....##", "########", ".######."],
+  water: ["#4d8dff", "...##...", "...##...", "..####..", ".######.", ".######.", "##.#####", ".#.####.", "..####.."],
+  stem: ["#f0bb4a", "...##...", "...##...", ".######.", "...##...", "..####..", "...##...", "..####..", "...##..."],
+  hose: ["#ff5fe0", ".####...", "##..##..", "##..##..", "....##..", "...##...", "..##....", "..##..##", "...####."],
+  bowl: ["#e07a42", "........", "##....##", "##....##", ".######.", ".######.", "..####..", "...##...", "..####.."],
+  tobacco: ["#7ddc4a", "....###.", "..#####.", ".##.###.", ".#.####.", "##.###..", "#.###...", ".#......", "#......."],
+  foil: ["#e8eef8", "#.####.#", ".######.", "##.##.##", "########", "####.###", "##.#####", ".######.", "#.####.#"],
+  coals: ["#ff7a35", "...#....", "..##..#.", "..###.#.", ".#.####.", "########", "##.##.##", "########", ".######."]
+};
+function partIcon(id) {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg"), path = document.createElementNS(ns, "path");
+  const [colour, ...rows] = PART_ART[id];
+  svg.setAttribute("viewBox", "0 0 8 8");
+  svg.setAttribute("aria-hidden", "true");
+  path.setAttribute("fill", colour);
+  path.setAttribute("d", rows.map((row, y) => [...row].map((c, x) => (c === "#" ? `M${x} ${y}h1v1h-1z` : "")).join("")).join(""));
+  svg.append(path);
+  return svg;
 }
 
 // ---------- Screens ----------
@@ -144,11 +179,77 @@ const screens = {
         return;
       }
       Sound.win();
-      const next = state.quizIndex + 1;
-      if (next < CONFIG.quiz.length) go("quiz", { quizIndex: next });
-      else go("budgies");
+      goNext();
     }, "option"));
     return [el("p", `QUESTION ${state.quizIndex + 1} / ${CONFIG.quiz.length}`, { className: "cyan" }), el("h1", q.question), ...options, message];
+  },
+  lastquiz() { return screens.quiz(); },
+  hookah() {
+    const canvas = el("canvas", "", { className: "hookah" });
+    canvas.setAttribute("aria-label", "Hookah lounge");
+    const text = el("p", "Loading...", { className: "message clue" });
+    const controls = el("div", "", { className: "controls" });
+    const parts = CONFIG.hookahParts;
+    const done = () => controls.replaceChildren(button("CONTINUE", () => goNext(), "primary"));
+    let placed = 0, misses = 0, gone = false, game = null;
+
+    const clue = () => { text.textContent = `${placed + 1}/${parts.length} ${parts[placed].clue}`; };
+    const buttons = shuffle(parts).map(({ id }) => {
+      const b = button("", () => {
+        if (id !== parts[placed].id) {
+          Sound.wrong();
+          misses++;
+          game.wrong();
+          text.textContent = "Not yet! " + parts[placed].clue;
+          if (misses >= 2) buttons.find((x) => x.dataset.part === parts[placed].id).classList.add("hint");
+          return;
+        }
+        Sound.place();
+        game.add(id);
+        b.disabled = true;
+        b.classList.remove("hint");
+        misses = 0;
+        placed++;
+        if (placed < parts.length) return clue();
+        Sound.win();
+        text.textContent = "Perfect! Bring it out.";
+        const serve = button("SERVE IT!", () => {
+          serve.disabled = true;
+          Sound.coin();
+          text.textContent = "Coming through...";
+          game.serve();
+        }, "primary");
+        controls.replaceChildren(serve);
+      }, "part");
+      b.dataset.part = id;
+      b.append(partIcon(id), el("span", id.toUpperCase()));
+      return b;
+    });
+    afterRender = () => {
+      import("./hookah.js?v=5").then(({ mountHookah }) => {
+        if (gone) return;
+        game = mountHookah({
+          canvas,
+          onArrive() {
+            const tray = el("div", "", { className: "tray" });
+            tray.append(...buttons);
+            controls.replaceChildren(tray);
+            clue();
+          },
+          onServed() { text.textContent = "Mmm..."; Sound.bubble(); },
+          onPuff(count) {
+            if (count === 1) { Sound.win(); text.textContent = `"${CONFIG.hookahThanks}"`; done(); }
+          }
+        });
+        text.textContent = `"${CONFIG.hookahOrder}"`;
+      }).catch((error) => {
+        console.error(error);
+        text.textContent = "The lounge is closed for Christmas!";
+        done();
+      });
+      return () => { gone = true; game?.stop(); };
+    };
+    return [el("h1", "MAKE THE HOOKAH"), canvas, text, controls];
   },
   budgies() {
     const canvas = el("canvas", "", { className: "budgies" });
@@ -159,7 +260,7 @@ const screens = {
     let eaten = 0, gone = false;
     afterRender = () => {
       let stop = null;
-      import("./budgies.js").then(({ mountBudgies }) => {
+      import("./budgies.js?v=5").then(({ mountBudgies }) => {
         if (gone) return;
         stop = mountBudgies({
           canvas,
