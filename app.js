@@ -2,6 +2,8 @@
 
 const SAVE_KEY = "christmas-arcade-2026";
 const STEPS = ["coin", "name", "start", "maze", "song1", "chess", "song2", "quiz", "hookah", "lastquiz", "budgies", "race", "liked", "feedback", "code", "tickets"];
+// These always show SKIP, so nobody gets stuck before the present.
+const CAN_SKIP = ["maze", "chess", "quiz", "hookah", "lastquiz", "budgies", "race"];
 const QUIZ_BREAK = CONFIG.hookahAfterQuestion;
 const screen = document.getElementById("screen");
 const testMode = new URLSearchParams(location.search).has("test"); // open the site with ?test at the end
@@ -16,6 +18,8 @@ function load() {
     if (saved && STEPS.includes(saved.step)) {
       const merged = { ...fresh, ...saved };
       fixQuizIndex(merged);
+      // Saved by name, so adding a level later does not shift it.
+      if (STEPS.includes(saved.reached)) merged.done = STEPS.indexOf(saved.reached);
       merged.done = Math.max(merged.done, STEPS.indexOf(merged.step));
       return merged;
     }
@@ -28,7 +32,7 @@ function fixQuizIndex(s) {
   if (s.step === "lastquiz" && !(s.quizIndex >= QUIZ_BREAK && s.quizIndex < CONFIG.quiz.length)) s.quizIndex = QUIZ_BREAK;
 }
 function save() {
-  try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch { /* ignore */ }
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify({ ...state, reached: STEPS[state.done] })); } catch { /* ignore */ }
 }
 function go(step, changes = {}) {
   // "done" is the furthest step reached, so going back never loses progress.
@@ -226,7 +230,7 @@ const screens = {
       return b;
     });
     afterRender = () => {
-      import("./hookah.js?v=6").then(({ mountHookah }) => {
+      import("./hookah.js?v=7").then(({ mountHookah }) => {
         if (gone) return;
         game = mountHookah({
           canvas,
@@ -260,7 +264,7 @@ const screens = {
     let eaten = 0, gone = false;
     afterRender = () => {
       let stop = null;
-      import("./budgies.js?v=6").then(({ mountBudgies }) => {
+      import("./budgies.js?v=7").then(({ mountBudgies }) => {
         if (gone) return;
         stop = mountBudgies({
           canvas,
@@ -313,7 +317,7 @@ const screens = {
         : you === "steal" ? `You stole it all! +${yours}` : `${rival} stole it all! +0`)
     };
     afterRender = () => {
-      import("./race.js?v=6").then(async ({ mountRace }) => {
+      import("./race.js?v=7").then(async ({ mountRace }) => {
         await document.fonts?.load("20px Arcade").catch(() => {});
         if (gone) return;
         race = mountRace({
@@ -457,7 +461,10 @@ function render() {
   screen.replaceChildren(...screens[state.step]());
   const index = STEPS.indexOf(state.step);
   document.getElementById("back").hidden = index === 0;
-  document.getElementById("next").hidden = index >= state.done;
+  const passed = index < state.done;
+  const next = document.getElementById("next");
+  next.hidden = !passed && !CAN_SKIP.includes(state.step);
+  next.textContent = passed ? "NEXT >" : "SKIP >";
   const setup = afterRender;
   const shown = state;
   const stop = setup?.() || null;

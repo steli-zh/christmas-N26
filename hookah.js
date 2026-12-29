@@ -1,5 +1,5 @@
 // Bonus game: build the hookah from the bottom up, then serve it.
-import * as THREE from "./three.min.js?v=6";
+import * as THREE from "./three.min.js?v=7";
 
 const COUNTER = 0, CUSTOMER = 5.2; // x positions the camera moves between
 const MOUTH = new THREE.Vector3(CUSTOMER + 0.42, 2.02, 0.62);

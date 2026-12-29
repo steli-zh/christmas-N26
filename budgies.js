@@ -1,5 +1,5 @@
 // Bonus level: low-poly 3D budgies. Loaded only when this screen opens.
-import * as THREE from "./three.min.js?v=6";
+import * as THREE from "./three.min.js?v=7";
 
 const FLOOR = -2.6;
 const flat = (color) => new THREE.MeshStandardMaterial({ color, flatShading: true, roughness: 0.8, side: THREE.DoubleSide });

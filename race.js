@@ -1,5 +1,5 @@
 // Final level: a Christmas race with a "share or steal" choice at every gate.
-import * as THREE from "./three.min.js?v=6";
+import * as THREE from "./three.min.js?v=7";
 
 const LANE = 2.4, LENGTH = 1250, GATES = [250, 520, 790, 1060];
 const POINTS = { present: 5, star: 20, crash: -20, first: 50 };
