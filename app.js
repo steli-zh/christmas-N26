@@ -1,7 +1,7 @@
 "use strict";
 
 const SAVE_KEY = "christmas-arcade-2026";
-const STEPS = ["coin", "name", "start", "maze", "song1", "chess", "song2", "quiz", "hookah", "lastquiz", "budgies", "liked", "feedback", "code", "tickets"];
+const STEPS = ["coin", "name", "start", "maze", "song1", "chess", "song2", "quiz", "hookah", "lastquiz", "budgies", "race", "liked", "feedback", "code", "tickets"];
 const QUIZ_BREAK = CONFIG.hookahAfterQuestion;
 const screen = document.getElementById("screen");
 const testMode = new URLSearchParams(location.search).has("test"); // open the site with ?test at the end
@@ -226,7 +226,7 @@ const screens = {
       return b;
     });
     afterRender = () => {
-      import("./hookah.js?v=5").then(({ mountHookah }) => {
+      import("./hookah.js?v=6").then(({ mountHookah }) => {
         if (gone) return;
         game = mountHookah({
           canvas,
@@ -256,11 +256,11 @@ const screens = {
     canvas.setAttribute("aria-label", "Budgies flying around. Tap to drop seeds.");
     const count = el("p", "Loading budgies...", { className: "message" });
     const controls = el("div", "", { className: "controls" });
-    const next = () => controls.replaceChildren(button("CONTINUE", () => go("liked"), "primary"));
+    const next = () => controls.replaceChildren(button("CONTINUE", () => goNext(), "primary"));
     let eaten = 0, gone = false;
     afterRender = () => {
       let stop = null;
-      import("./budgies.js?v=5").then(({ mountBudgies }) => {
+      import("./budgies.js?v=6").then(({ mountBudgies }) => {
         if (gone) return;
         stop = mountBudgies({
           canvas,
@@ -280,6 +280,83 @@ const screens = {
       return () => { gone = true; stop?.(); };
     };
     return [el("h1", "FEED THE BUDGIES"), el("p", "Tap the sky to drop seeds", { className: "small" }), canvas, count, controls];
+  },
+  race() {
+    const rival = CONFIG.raceRival;
+    const canvas = el("canvas", "", { className: "race" });
+    canvas.setAttribute("aria-label", "Christmas race");
+    const hud = el("p", "", { className: "hud" });
+    const text = el("p", "Warming up the engine...", { className: "message clue" });
+    const controls = el("div", "", { className: "controls" });
+    const next = (label = "CONTINUE") => button(label, () => goNext(), "primary");
+    let gone = false, race = null;
+
+    const rules = () => {
+      const table = el("div", "", { className: "deal" });
+      [["BOTH SHARE", "120 each"], [`ONLY YOU STEAL`, "200 for you"], [`ONLY ${rival} STEALS`, `200 for ${rival}`], ["BOTH STEAL", "20 each"]]
+        .forEach(([a, b]) => table.append(el("span", a), el("b", b)));
+      return table;
+    };
+    const verdict = (game) => {
+      const c = game.choices, steals = c.filter((x) => x === "steal").length;
+      if (!c.length) return "You hit every pole. Bold strategy!";
+      if (!steals) return `You always shared, so ${rival} did too. Game theory calls that cooperation.`;
+      if (steals === 1 && c.at(-1) === "steal") return "Shared, then stole at the very end? Sneaky. Game theory saw that coming!";
+      return `${rival} just copied your last move each time. Game theory calls that "tit for tat".`;
+    };
+    const lines = {
+      present: "+5 Present!", star: "+20 Star!", snowman: "Ouch! Snowman. -20",
+      pole: "Ouch! Pole. No deal. -20",
+      gate: ({ shareLeft }) => (shareLeft ? "< SHARE   or   STEAL >" : "< STEAL   or   SHARE >"),
+      deal: ({ you, him, yours }) => (you === him
+        ? (you === "share" ? "You both shared! +120 each" : "You both stole! Only +20")
+        : you === "steal" ? `You stole it all! +${yours}` : `${rival} stole it all! +0`)
+    };
+    afterRender = () => {
+      import("./race.js?v=6").then(async ({ mountRace }) => {
+        await document.fonts?.load("20px Arcade").catch(() => {});
+        if (gone) return;
+        race = mountRace({
+          canvas,
+          onHud(game) {
+            const first = game.distance >= game.rival.distance;
+            hud.textContent = `YOU ${game.score}  ${rival} ${game.rival.score}  ${first ? "1ST" : "2ND"}`;
+          },
+          onEvent(event, game) {
+            if (event.type === "finish") {
+              const won = game.score >= game.rival.score;
+              if (won) Sound.win(); else Sound.wrong();
+              text.textContent = `${won ? "YOU WIN" : `${rival} WINS`} ${game.score} : ${game.rival.score}`;
+              const buttons = el("div", "", { className: "pair" });
+              buttons.append(button("RACE AGAIN", render), next());
+              controls.replaceChildren(el("p", verdict(game), { className: "small" }), buttons);
+              return;
+            }
+            if (event.type === "deal") { if (event.yours >= 100) Sound.coin(); else Sound.wrong(); }
+            else if (event.type === "gate") Sound.bubble();
+            else if (event.type === "present") Sound.eat();
+            else if (event.type === "star") Sound.coin();
+            else Sound.hit();
+            const line = lines[event.type];
+            text.textContent = typeof line === "function" ? line(event) : line;
+          }
+        });
+        hud.textContent = `YOU vs ${rival}`;
+        text.textContent = `Swipe to steer. At each gate, share or steal the bonus. ${rival} chooses too!`;
+        controls.replaceChildren(rules(), button("START RACE", () => {
+          Sound.coin();
+          controls.replaceChildren(el("p", "Grab presents and stars. Dodge snowmen and poles!", { className: "small" }));
+          text.textContent = "GO!";
+          race.start();
+        }, "primary"));
+      }).catch((error) => {
+        console.error(error);
+        text.textContent = "The road is snowed in!";
+        controls.replaceChildren(next());
+      });
+      return () => { gone = true; race?.stop(); };
+    };
+    return [el("h1", "CHRISTMAS RACE"), hud, canvas, text, controls];
   },
   liked: () => [
     el("h1", CONFIG.likedQuestion),
@@ -376,7 +453,7 @@ function render() {
   cleanup = afterRender = null;
   screen.className = `screen-${state.step}`;
   // Quiet on the song screens, so the YouTube songs get their moment.
-  Sound.music(state.step.startsWith("song") ? null : state.step === "maze" ? "fast" : "calm");
+  Sound.music(state.step.startsWith("song") ? null : ["maze", "race"].includes(state.step) ? "fast" : "calm");
   screen.replaceChildren(...screens[state.step]());
   const index = STEPS.indexOf(state.step);
   document.getElementById("back").hidden = index === 0;

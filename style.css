@@ -79,6 +79,15 @@ canvas.hookah { height: min(44vh, 400px); border: 3px solid var(--cyan); }
 .part:disabled { opacity: .25; }
 .part.hint { animation: hint 1s steps(1) infinite; }
 
+.screen-race { gap: 8px; }
+.screen-race h1 { font-size: 16px; }
+canvas.race { height: 44vh; height: clamp(180px, 100dvh - 385px, 400px); border: 3px solid var(--cyan); touch-action: none; }
+.screen-race .controls { min-height: 142px; gap: 10px; align-content: start; }
+.deal { display: grid; grid-template-columns: 1fr auto; gap: 4px 8px; font-size: 9px; text-align: left; color: #ccd6ea; }
+.deal b { font-weight: 400; color: var(--yellow); text-align: right; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pair button { font-size: 11px; padding: 8px; }
+
 .board { display: grid; grid-template-columns: repeat(8, 1fr); width: min(100%, 56vh); border: 3px solid var(--cyan); }
 .square { min-height: 0; aspect-ratio: 1; padding: 0; border: 0; box-shadow: none; background: #2a1a5e; }
 .square.light { background: #7a6bc4; }

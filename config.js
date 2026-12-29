@@ -43,6 +43,8 @@ const CONFIG = {
     { id: "coals", clue: "Bring the heat!" }
   ],
 
+  raceRival: "RUDY",
+
   likedQuestion: "DID YOU LIKE YOUR GIFT SO FAR?",
   feedbackPrompt: "What should be better next Christmas?",
   // Paste your Formspree address here, like "https://formspree.io/f/abcdwxyz".
